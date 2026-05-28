@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js
+.next/
+out/
+
+# Python/AI
+.venv/
+__pycache__/
+*.py[cod]
+
+# Production/Build
+dist/
+build/
+
+# Environment variables (Crucial for security)
+.env
+.env.local
+
+# Databases
+*.db
+*.db-journal

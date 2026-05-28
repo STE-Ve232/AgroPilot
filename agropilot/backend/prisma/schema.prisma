@@ -1,0 +1,1589 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============ AUTHENTICATION & USER MANAGEMENT ============
+
+model User {
+  id                    String              @id @default(cuid())
+  email                 String              @unique
+  name                  String?
+  password              String
+  role                  Role                @default(FARM_OWNER)
+  phoneNumber           String?
+  profilePhotoUrl       String?
+  farms                 Farm[]              @relation("OwnerFarms")
+  managedSections       FarmSection[]       @relation("SectionManagers")
+  assignedTasks         Task[]              @relation("AssignedTasks")
+  workerProfile         Worker?             @relation("UserWorker")
+  notifications         Notification[]
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  sessions              Session[]
+  auditLogs             AuditLog[]
+  agricultureCertifications AgricultureCertification[] @relation("UserCertifications")
+}
+
+enum Role {
+  SUPER_ADMIN
+  FARM_OWNER
+  FARM_MANAGER
+  AGRONOMIST
+  WORKER
+  EQUIPMENT_OPERATOR
+  BUYER
+  VETERINARIAN
+  SUPPLIER
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  token     String    @unique
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+}
+
+// ============ FARM STRUCTURE & MANAGEMENT ============
+
+model Farm {
+  id                      String                @id @default(cuid())
+  name                    String
+  owner                   User?                 @relation("OwnerFarms", fields: [ownerId], references: [id])
+  ownerId                 String?
+  location                String?
+  latitude                Float?
+  longitude               Float?
+  totalSizeInHa           Float?
+  altitudeInM             Int?
+  soilType                String?
+  rainfall                String?
+  climate                 String?
+  registrationNumber      String?
+  
+  // Relations
+  sections                FarmSection[]
+  fields                  Field[]
+  machinery               Machinery[]
+  greenhouseUnits         GreenhouseUnit[]
+  aquacultureUnits        AquacultureUnit[]
+  apicultureUnits         HiveUnit[]
+  agroforestryPlots       TreePlot[]
+  inventories             Inventory[]
+  expenses                Expense[]
+  revenues                Revenue[]
+  tasks                   Task[]
+  notifications           Notification[]
+  recommendations         Recommendation[]
+  weatherLogs             WeatherLog[]
+  workers                 Worker[]
+  payrollRecords          PayrollRecord[]
+  harvestBatches          HarvestBatch[]
+  droneFleets             DroneFleet[]
+  gisLayers               GISLayer[]
+  farmMetrics             FarmMetrics?
+  complianceReports       ComplianceReport[]
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+model FarmSection {
+  id                      String                @id @default(cuid())
+  name                    String
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  size                    Float?
+  gps                     Json?
+  capacity                Int?
+  managerId               String?
+  manager                 User?                 @relation("SectionManagers", fields: [managerId], references: [id])
+  sectionType             SectionType           @default(GENERAL_CROP)
+  
+  cropCycles              CropCycle[]
+  livestockBatches        LivestockBatch[]
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+enum SectionType {
+  GENERAL_CROP
+  HORTICULTURE
+  LIVESTOCK
+  GREENHOUSE
+  AQUACULTURE
+  APIARY
+  AGROFORESTRY
+  MACHINERY_STORAGE
+  FALLOW
+}
+
+// ============ CROP & FIELD MANAGEMENT ============
+
+model Field {
+  id                      String                @id @default(cuid())
+  name                    String
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  sizeInHa                Float?
+  gpsCoordinates          Json?  // {lat, lng, polygon boundary}
+  elevation               Int?
+  slope                   Float?
+  soilColor              String?
+  textureClass           String?
+  drainageStatus         String?
+  
+  // Management
+  cropCycles              CropCycle[]
+  soilLogs                SoilLog[]
+  irrigationRecords       IrrigationRecord[]
+  pestRecords             PestRecord[]
+  diseaseRecords          DiseaseRecord[]
+  harvestRecords          HarvestRecord[]
+  fieldProductivityLogs   FieldProductivityLog[]
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+model SoilLog {
+  id                      String                @id @default(cuid())
+  field                   Field                 @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  fieldId                 String
+  logDate                 DateTime
+  pH                      Float?
+  nitrogenLevelMgKg       Float?
+  phosphorusMgKg          Float?
+  potassiumMgKg           Float?
+  organicMatterPercent    Float?
+  moisturePercent         Float?
+  cationExchangeCapacity  Float?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model IrrigationRecord {
+  id                      String                @id @default(cuid())
+  field                   Field                 @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  fieldId                 String
+  irrigationDate          DateTime
+  waterQuantityMm         Float?
+  irrigationMethod        String?  // drip, sprinkler, flood, furrow
+  duration                Int?  // minutes
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model PestRecord {
+  id                      String                @id @default(cuid())
+  field                   Field                 @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  fieldId                 String
+  recordDate              DateTime
+  pestType                String?
+  severity                String?  // low, medium, high, critical
+  affectedAreaPercent     Float?
+  controlMethod           String?
+  chemicalUsed            String?
+  applicationRate         String?
+  applicationDate         DateTime?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model DiseaseRecord {
+  id                      String                @id @default(cuid())
+  field                   Field                 @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  fieldId                 String
+  recordDate              DateTime
+  diseaseName             String
+  severity                String?  // low, medium, high, critical
+  affectedAreaPercent     Float?
+  treatment               String?
+  fungicideUsed           String?
+  applicationDate         DateTime?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model HarvestRecord {
+  id                      String                @id @default(cuid())
+  field                   Field                 @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  fieldId                 String
+  harvestDate             DateTime
+  quantityHarvestedKg     Float?
+  qualityGrade            String?
+  harvestedBy             String?
+  wastePercent            Float?
+  moistureContent         Float?
+  notes                   String?
+  harvestBatch            HarvestBatch?         @relation(fields: [harvestBatchId], references: [id])
+  harvestBatchId          String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model FieldProductivityLog {
+  id                      String                @id @default(cuid())
+  field                   Field                 @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  fieldId                 String
+  year                    Int
+  cropName                String?
+  yieldKgPerHa            Float?
+  expectedYield           Float?
+  productivityIndex       Float?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+// ============ CROP CATALOG & MANAGEMENT ============
+
+model CropCategory {
+  id                      String                @id @default(cuid())
+  name                    String                @unique
+  description             String?
+  imageUrl                String?
+  regionData              Json?
+  localNames              Json?
+  varieties               CropVariety[]
+  
+  createdAt               DateTime              @default(now())
+}
+
+model CropVariety {
+  id                      String                @id @default(cuid())
+  category                CropCategory          @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  categoryId              String
+  name                    String
+  maturityDays            Int?
+  yieldPotential          String?
+  droughtTolerance        String?
+  diseaseResistance       String?
+  suitableAltitude        String?
+  rainfallRequirements    String?
+  seedRatePerAcre         String?
+  fertilizerRecommendations Json?
+  expectedHarvest         String?
+  marketDemandScore       Int?
+  soilCompatibility       String?
+  description             String?
+  imageUrl                String?
+  localNames              Json?
+  
+  growthStages            CropGrowthStage[]
+  fertilizerSchedules     FertilizerSchedule[]
+  cropCycles              CropCycle[]
+  
+  createdAt               DateTime              @default(now())
+
+  @@unique([categoryId, name])
+}
+
+model CropGrowthStage {
+  id                      String                @id @default(cuid())
+  variety                 CropVariety           @relation(fields: [varietyId], references: [id], onDelete: Cascade)
+  varietyId               String
+  stageName               String
+  startDay                Int
+  endDay                  Int
+  description             String?
+  progressPercent         Float?
+  riskFactors             Json?
+  managementPractices     Json?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model FertilizerSchedule {
+  id                      String                @id @default(cuid())
+  variety                 CropVariety           @relation(fields: [varietyId], references: [id], onDelete: Cascade)
+  varietyId               String
+  stageName               String
+  fertilizerType          String?
+  npkRatio                String?
+  recommendedRate         String?
+  applicationMethod       String?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model CropCycle {
+  id                      String                @id @default(cuid())
+  name                    String
+  section                 FarmSection           @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  sectionId               String
+  field                   Field?                @relation(fields: [fieldId], references: [id])
+  fieldId                 String?
+  variety                 CropVariety?          @relation(fields: [cropVarietyId], references: [id])
+  cropVarietyId           String?
+  
+  plantingDate            DateTime
+  expectedMaturityDays    Int?
+  expectedHarvestDate     DateTime?
+  actualHarvestDate       DateTime?
+  seedQuantityKg          Float?
+  quantityPlantedHa       Float?
+  
+  fertilizerSchedule      Json?
+  irrigationPlan          Json?
+  
+  status                  CropStatus            @default(PLANNING)
+  progressPercent         Float?                @default(0)
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+enum CropStatus {
+  PLANNING
+  LAND_PREPARATION
+  PLANTING
+  GERMINATION
+  VEGETATIVE
+  FLOWERING
+  FRUITING
+  HARVESTING
+  STORAGE
+  COMPLETED
+}
+
+// ============ LIVESTOCK & ANIMAL CATALOG ============
+
+model AnimalCategory {
+  id                      String                @id @default(cuid())
+  name                    String                @unique
+  description             String?
+  imageUrl                String?
+  regionData              Json?
+  localNames              Json?
+  breeds                  AnimalBreed[]
+  
+  createdAt               DateTime              @default(now())
+}
+
+model AnimalBreed {
+  id                      String                @id @default(cuid())
+  category                AnimalCategory        @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  categoryId              String
+  name                    String
+  classification          String?
+  maturityDays            Int?
+  averageWeight           Float?
+  feedConversionRatio     Float?
+  vaccinationSchedule     Json?
+  recommendedTemperature  String?
+  averageProductionRate   String?
+  mortalityRiskProfile    String?
+  description             String?
+  imageUrl                String?
+  purpose                 String?
+  climateSuitability      String?
+  diseaseSusceptibility   String?
+  growthPeriod            String?
+  regionData              Json?
+  localNames              Json?
+  
+  healthGuides            BreedHealthGuide[]
+  vaccinations            Vaccination[]
+  batches                 LivestockBatch[]
+  animals                 Animal[]
+  
+  createdAt               DateTime              @default(now())
+
+  @@unique([categoryId, name])
+}
+
+model BreedHealthGuide {
+  id                      String                @id @default(cuid())
+  breed                   AnimalBreed           @relation(fields: [breedId], references: [id], onDelete: Cascade)
+  breedId                 String
+  title                   String
+  content                 String
+  
+  createdAt               DateTime              @default(now())
+}
+
+model Vaccination {
+  id                      String                @id @default(cuid())
+  breed                   AnimalBreed           @relation(fields: [breedId], references: [id], onDelete: Cascade)
+  breedId                 String
+  disease                 String
+  recommendedAgeDays      Int?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model LivestockBatch {
+  id                      String                @id @default(cuid())
+  name                    String
+  species                 String
+  breed                   String?
+  animalBreed             AnimalBreed?          @relation(fields: [animalBreedId], references: [id])
+  animalBreedId           String?
+  batchSize               Int?
+  section                 FarmSection           @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  sectionId               String
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  
+  batchCode               String                @unique
+  sourceType              String?  // purchased, bred, transferred
+  sourceFarm              String?
+  dateArrived             DateTime?
+  birthDate               DateTime?
+  
+  status                  LivestockStatus       @default(ACTIVE)
+  
+  vaccinationSchedule     Json?
+  feedingSchedule         Json?
+  
+  animals                 Animal[]
+  animalHealthRecords     AnimalHealthRecord[]
+  productionRecords       AnimalProductionRecord[]
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+enum LivestockStatus {
+  ACTIVE
+  QUARANTINED
+  CULLED
+  SOLD
+  TRANSFERRED
+  DECEASED
+}
+
+model Animal {
+  id                      String                @id @default(cuid())
+  batch                   LivestockBatch        @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  batchId                 String
+  breed                   AnimalBreed           @relation(fields: [breedId], references: [id])
+  breedId                 String
+  
+  animalId                String?  // visual ID tag
+  qrCode                  String?   @unique
+  name                    String?
+  sex                     String?  // male, female, unknown
+  dateOfBirth             DateTime?
+  weight                  Float?
+  estimatedAge            String?
+  status                  AnimalStatus          @default(ACTIVE)
+  
+  healthRecords           AnimalHealthRecord[]
+  weightLogs              AnimalWeightLog[]
+  productionRecords       AnimalProductionRecord[]
+  reproductionRecords     AnimalReproductionRecord[]
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+enum AnimalStatus {
+  ACTIVE
+  SICK
+  INJURED
+  QUARANTINED
+  CULLED
+  SOLD
+  DECEASED
+}
+
+model AnimalHealthRecord {
+  id                      String                @id @default(cuid())
+  batch                   LivestockBatch        @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  batchId                 String
+  animal                  Animal?               @relation(fields: [animalId], references: [id])
+  animalId                String?
+  
+  recordDate              DateTime
+  condition               String?
+  diagnosis               String?
+  treatment               String?
+  veterinarian            String?
+  prescription            String?
+  outcome                 String?  // recovered, ongoing, deceased, unknown
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model AnimalWeightLog {
+  id                      String                @id @default(cuid())
+  animal                  Animal                @relation(fields: [animalId], references: [id], onDelete: Cascade)
+  animalId                String
+  
+  logDate                 DateTime
+  weight                  Float
+  unit                    String                @default("kg")
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model AnimalProductionRecord {
+  id                      String                @id @default(cuid())
+  batch                   LivestockBatch        @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  batchId                 String
+  animal                  Animal?               @relation(fields: [animalId], references: [id])
+  animalId                String?
+  
+  recordDate              DateTime
+  productionType          String?  // milk, eggs, meat, wool, honey, etc.
+  quantity                Float?
+  unit                    String?  // liters, units, kg, etc.
+  quality                 String?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model AnimalReproductionRecord {
+  id                      String                @id @default(cuid())
+  animal                  Animal                @relation(fields: [animalId], references: [id], onDelete: Cascade)
+  animalId                String
+  
+  breachDate              DateTime?
+  pregnancyStatus         String?  // pregnant, nursing, not_breeding
+  expectedDeliveryDate    DateTime?
+  offspringCount          Int?
+  offspringViability      String?
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+// ============ MACHINERY & EQUIPMENT MANAGEMENT ============
+
+model Machinery {
+  id                      String                @id @default(cuid())
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  
+  name                    String
+  type                    String  // tractor, harvester, pump, etc.
+  manufacturer            String?
+  model                   String?
+  serialNumber            String?
+  registrationNumber      String?
+  yearMade                Int?
+  purchaseDate            DateTime?
+  purchasePrice           Float?
+  currentCondition        String?  // excellent, good, fair, poor
+  
+  engineHours             Float?                @default(0)
+  fuelCapacityLiters      Float?
+  
+  status                  MachineryStatus       @default(ACTIVE)
+  
+  maintenanceLogs         MaintenanceLog[]
+  fuelLogs                FuelLog[]
+  repairLogs              RepairLog[]
+  spareParts              SparePart[]
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+enum MachineryStatus {
+  ACTIVE
+  IDLE
+  UNDER_MAINTENANCE
+  BROKEN
+  DECOMMISSIONED
+}
+
+model MaintenanceLog {
+  id                      String                @id @default(cuid())
+  machinery               Machinery             @relation(fields: [machineryId], references: [id], onDelete: Cascade)
+  machineryId             String
+  
+  maintenanceDate         DateTime
+  maintenanceType         String?  // routine, preventive, corrective
+  engineHoursAtService    Float?
+  worksDone               String?
+  technician              String?
+  serviceProvider         String?
+  cost                    Float?
+  nextServiceDueHours     Float?
+  nextServiceDueDate      DateTime?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model FuelLog {
+  id                      String                @id @default(cuid())
+  machinery               Machinery             @relation(fields: [machineryId], references: [id], onDelete: Cascade)
+  machineryId             String
+  
+  fuelDate                DateTime
+  fuelTypeUsed            String?
+  quantityLiters          Float?
+  cost                    Float?
+  engineHours             Float?
+  fuelEfficiency          Float?  // liters per hour
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model RepairLog {
+  id                      String                @id @default(cuid())
+  machinery               Machinery             @relation(fields: [machineryId], references: [id], onDelete: Cascade)
+  machineryId             String
+  
+  repairDate              DateTime
+  problemDescription      String
+  partReplaced            String?
+  technician              String?
+  repairCost              Float?
+  laborCost               Float?
+  downtime                Int?  // hours
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model SparePart {
+  id                      String                @id @default(cuid())
+  machinery               Machinery             @relation(fields: [machineryId], references: [id], onDelete: Cascade)
+  machineryId             String
+  
+  partName                String
+  partNumber              String?
+  supplier                String?
+  quantity                Int?
+  unitPrice               Float?
+  lastRestockDate         DateTime?
+  minimumStockLevel       Int?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+// ============ GREENHOUSE & CEA MANAGEMENT ============
+
+model GreenhouseUnit {
+  id                      String                @id @default(cuid())
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  
+  name                    String
+  type                    String?  // simple_greenhouse, shade_net, plastic, glass, etc.
+  sizeInSqM               Float?
+  location                String?
+  latitude                Float?
+  longitude               Float?
+  
+  status                  GreenhouseStatus      @default(ACTIVE)
+  
+  climateLogs             ClimateLog[]
+  nutrientLogs            NutrientLog[]
+  ceaCrops                CEACrop[]
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+enum GreenhouseStatus {
+  ACTIVE
+  UNDER_MAINTENANCE
+  IDLE
+  DECOMMISSIONED
+}
+
+model ClimateLog {
+  id                      String                @id @default(cuid())
+  greenhouse              GreenhouseUnit        @relation(fields: [greenhouseId], references: [id], onDelete: Cascade)
+  greenhouseId            String
+  
+  logDate                 DateTime
+  temperature             Float?
+  humidity                Float?
+  co2LevelPpm             Int?
+  lightIntensityLux       Int?
+  airFlowSpeed            Float?
+  soilMoisture            Float?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model NutrientLog {
+  id                      String                @id @default(cuid())
+  greenhouse              GreenhouseUnit        @relation(fields: [greenhouseId], references: [id], onDelete: Cascade)
+  greenhouseId            String
+  
+  logDate                 DateTime
+  nutrientType            String?  // hydroponic, aquaponic, soil, etc.
+  phLevel                 Float?
+  ecLevel                 Float?  // electrical conductivity
+  waterTemperature        Float?
+  dissolved02             Float?
+  nitrogen                Float?
+  phosphorus              Float?
+  potassium               Float?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model CEACrop {
+  id                      String                @id @default(cuid())
+  greenhouse              GreenhouseUnit        @relation(fields: [greenhouseId], references: [id], onDelete: Cascade)
+  greenhouseId            String
+  
+  cropName                String
+  plantingDate            DateTime
+  expectedHarvestDate     DateTime?
+  actualHarvestDate       DateTime?
+  quantityPlanted         Int?
+  quantity Harvested      Int?
+  status                  String?  // growing, harvesting, completed
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+// ============ AQUACULTURE MANAGEMENT ============
+
+model AquacultureUnit {
+  id                      String                @id @default(cuid())
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  
+  name                    String
+  type                    String?  // pond, tank, cage, raceway, etc.
+  volumeLiters            Float?
+  depth                   Float?
+  sizeInSqM               Float?
+  waterSource             String?  // borehole, spring, river, tap, etc.
+  
+  speciesReared           String?
+  stockingDensity         Float?
+  dateStocked             DateTime?
+  
+  status                  AquacultureStatus     @default(ACTIVE)
+  
+  waterQualityLogs        WaterQualityLog[]
+  fishStockingLogs        FishStockingLog[]
+  feedingSchedules        AquacultureFeedLog[]
+  harvestLogs             AquacultureHarvestLog[]
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+enum AquacultureStatus {
+  ACTIVE
+  UNDER_PREPARATION
+  UNDER_MAINTENANCE
+  DRAINED
+  INACTIVE
+}
+
+model WaterQualityLog {
+  id                      String                @id @default(cuid())
+  unit                    AquacultureUnit       @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  unitId                  String
+  
+  logDate                 DateTime
+  temperature             Float?
+  phLevel                 Float?
+  dissolved02             Float?
+  turbidity               String?
+  ammonia                 Float?
+  nitrate                 Float?
+  salinity                Float?
+  conductivity            Float?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model FishStockingLog {
+  id                      String                @id @default(cuid())
+  unit                    AquacultureUnit       @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  unitId                  String
+  
+  stockingDate            DateTime
+  speciesName             String
+  quantity                Int
+  sizeAtStocking          Float?
+  sourceSupplier          String?
+  cost                    Float?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model AquacultureFeedLog {
+  id                      String                @id @default(cuid())
+  unit                    AquacultureUnit       @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  unitId                  String
+  
+  feedDate                DateTime
+  feedType                String?
+  quantity                Float?
+  feedConversionRatio     Float?
+  estimatedBiomass        Float?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model AquacultureHarvestLog {
+  id                      String                @id @default(cuid())
+  unit                    AquacultureUnit       @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  unitId                  String
+  
+  harvestDate             DateTime
+  quantityHarvestedKg     Float?
+  averageWeight           Float?
+  survivalRate            Float?
+  healthStatus            String?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+// ============ APICULTURE MANAGEMENT ============
+
+model HiveUnit {
+  id                      String                @id @default(cuid())
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  
+  hiveId                  String                @unique
+  type                    String?  // langstroth, topbar, skep, etc.
+  location                String?
+  latitude                Float?
+  longitude               Float?
+  dateEstablished         DateTime?
+  
+  queenName               String?
+  queenAge                Int?  // months
+  queenBreed              String?
+  
+  status                  HiveStatus            @default(ACTIVE)
+  
+  monitoringLogs          HiveMonitoringLog[]
+  harvestLogs             HoneyHarvestLog[]
+  miteTreatmentLogs       MiteTreatmentLog[]
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+enum HiveStatus {
+  ACTIVE
+  QUEENLESS
+  SWARMED
+  WEAK
+  DEAD
+  CLOSED_SEASON
+}
+
+model HiveMonitoringLog {
+  id                      String                @id @default(cuid())
+  hive                    HiveUnit              @relation(fields: [hiveId], references: [id], onDelete: Cascade)
+  hiveId                  String
+  
+  inspectionDate          DateTime
+  broodPattern            String?
+  eggsPresent             Boolean?
+  larvaPresent            Boolean?
+  cappedBrood             Boolean?
+  honeyCaps               Boolean?
+  pollenFrames            Int?
+  nectar                  String?
+  temperament             String?
+  foodStores              String?
+  diseasesSigns           String?
+  pestDamage              String?
+  hiveWeight              Float?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model HoneyHarvestLog {
+  id                      String                @id @default(cuid())
+  hive                    HiveUnit              @relation(fields: [hiveId], references: [id], onDelete: Cascade)
+  hiveId                  String
+  
+  harvestDate             DateTime
+  honeyQuantityKg         Float?
+  honeyQuality            String?
+  pollenQuantityKg        Float?
+  propolis                Boolean?
+  propolisQuantityKg      Float?
+  waxyContent             String?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model MiteTreatmentLog {
+  id                      String                @id @default(cuid())
+  hive                    HiveUnit              @relation(fields: [hiveId], references: [id], onDelete: Cascade)
+  hiveId                  String
+  
+  treatmentDate           DateTime
+  miteType                String?
+  treatmentMethod         String?
+  chemicalUsed            String?
+  dosage                  String?
+  effectiveness           String?
+  nextTreatmentDate       DateTime?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+// ============ AGROFORESTRY MANAGEMENT ============
+
+model TreePlot {
+  id                      String                @id @default(cuid())
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  
+  name                    String
+  species                 String?
+  treesPerHa              Int?
+  sizeInHa                Float?
+  latitude                Float?
+  longitude               Float?
+  
+  plantingDate            DateTime?
+  expectedMaturityYears   Int?
+  purpose                 String?  // timber, fruit, fodder, shade, etc.
+  
+  status                  String?  // young, intermediate, mature
+  
+  growthLogs              TreeGrowthLog[]
+  timberProjections       TimberProjectionLog[]
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+model TreeGrowthLog {
+  id                      String                @id @default(cuid())
+  plot                    TreePlot              @relation(fields: [plotId], references: [id], onDelete: Cascade)
+  plotId                  String
+  
+  logDate                 DateTime
+  averageHeight           Float?
+  averageDiameter         Float?
+  treesAlive              Int?
+  treesDeceased           Int?
+  healthStatus            String?
+  pest DiseaseObserved    String?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model TimberProjectionLog {
+  id                      String                @id @default(cuid())
+  plot                    TreePlot              @relation(fields: [plotId], references: [id], onDelete: Cascade)
+  plotId                  String
+  
+  projectionDate          DateTime
+  estimatedVolume         Float?
+  estimatedValue          Float?
+  carbonSequestration     Float?
+  harvestReadiness        String?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+// ============ LABOR & PAYROLL MANAGEMENT ============
+
+model Worker {
+  id                      String                @id @default(cuid())
+  user                    User?                 @relation("UserWorker", fields: [userId], references: [id])
+  userId                  String?
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  
+  firstName               String
+  lastName                String
+  nationalId              String?
+  phoneNumber             String?
+  email                   String?
+  dateOfBirth             DateTime?
+  gender                  String?
+  address                 String?
+  
+  position                String?  // laborer, supervisor, specialist, etc.
+  department              String?
+  hireDate                DateTime
+  terminationDate         DateTime?
+  
+  bankAccount             String?
+  mobileMoneyNumber       String?
+  
+  status                  WorkerStatus          @default(ACTIVE)
+  
+  attendanceLogs          WorkerAttendance[]
+  taskAssignments         WorkerTask[]
+  payrollRecords          PayrollRecord[]
+  pieceRateRecords        PieceRateCalculation[]
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+enum WorkerStatus {
+  ACTIVE
+  ON_LEAVE
+  SUSPENDED
+  TERMINATED
+  RETIRED
+}
+
+model WorkerAttendance {
+  id                      String                @id @default(cuid())
+  worker                  Worker                @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  workerId                String
+  
+  attendanceDate          DateTime
+  checkInTime             DateTime?
+  checkOutTime            DateTime?
+  hoursWorked             Float?
+  status                  String?  // present, absent, late, early_leave, sick, vacation
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model WorkerTask {
+  id                      String                @id @default(cuid())
+  worker                  Worker                @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  workerId                String
+  task                    Task                  @relation(fields: [taskId], references: [id])
+  taskId                  String
+  
+  assignmentDate          DateTime
+  expectedCompletionDate  DateTime?
+  actualCompletionDate    DateTime?
+  
+  status                  TaskStatus            @default(PENDING)
+  completionNotes         String?
+  photoUrl                String?
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+model PayrollRecord {
+  id                      String                @id @default(cuid())
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  worker                  Worker                @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  workerId                String
+  
+  payrollPeriodStart      DateTime
+  payrollPeriodEnd        DateTime
+  baseSalary              Float?
+  overtimeHours           Float?
+  overtimeRate            Float?
+  pieceRateEarnings       Float?
+  deductions              Float?
+  bonus                   Float?
+  totalPayment            Float?
+  paymentMethod           String?  // cash, bank_transfer, mobile_money
+  paymentDate             DateTime
+  status                  String?  // pending, paid, verified
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+model PieceRateCalculation {
+  id                      String                @id @default(cuid())
+  worker                  Worker                @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  workerId                String
+  
+  workDate                DateTime
+  taskType                String?  // harvest_bucket, acre_sprayed, beds_weeded, etc.
+  quantity                Float?
+  ratePerUnit             Float?
+  totalEarnings           Float?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+// ============ INVENTORY & RESOURCE MANAGEMENT ============
+
+model Inventory {
+  id                      String                @id @default(cuid())
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  
+  name                    String
+  category                String?  // fertilizer, seeds, feed, chemicals, fuel, tools, etc.
+  itemType                String?
+  quantity                Float
+  unit                    String
+  minThreshold            Int?
+  maxThreshold            Int?
+  unitPrice               Float?
+  supplier                String?
+  lastRestockDate         DateTime?
+  expiryDate              DateTime?
+  batchNumber             String?
+  
+  status                  String?  // in_stock, low_stock, critical, expired
+  
+  usageLogs               InventoryUsageLog[]
+  purchaseRecords         InventoryPurchaseRecord[]
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+
+  @@unique([farmId, name, batchNumber])
+}
+
+model InventoryUsageLog {
+  id                      String                @id @default(cuid())
+  inventory               Inventory             @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  inventoryId             String
+  
+  usageDate               DateTime
+  quantityUsed            Float
+  usagePurpose            String?
+  usedBy                  String?
+  fieldOrLocation         String?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model InventoryPurchaseRecord {
+  id                      String                @id @default(cuid())
+  inventory               Inventory             @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  inventoryId             String
+  
+  purchaseDate            DateTime
+  quantityPurchased       Float
+  unitCost                Float?
+  totalCost               Float?
+  supplier                String?
+  invoiceNumber           String?
+  deliveryDate            DateTime?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+// ============ FINANCIAL MANAGEMENT ============
+
+model Expense {
+  id                      String                @id @default(cuid())
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  
+  category                String  // fertilizer, seeds, labor, fuel, chemicals, machinery, etc.
+  description             String?
+  amount                  Float
+  currency                String                @default("KES")
+  paymentMethod           String?  // cash, bank_transfer, mobile_money, credit
+  
+  dateIncurred            DateTime
+  dateRecorded            DateTime              @default(now())
+  
+  attachmentUrl           String?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+model Revenue {
+  id                      String                @id @default(cuid())
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  
+  source                  String  // crop_sales, livestock_sales, dairy, poultry, etc.
+  description             String?
+  amount                  Float
+  currency                String                @default("KES")
+  
+  quantity                Float?
+  unit                    String?
+  pricePerUnit            Float?
+  
+  buyer                   String?
+  dateOfSale              DateTime
+  paymentReceivedDate     DateTime?
+  paymentMethod           String?
+  
+  attachmentUrl           String?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+// ============ TASKS & NOTIFICATIONS ============
+
+model Task {
+  id                      String                @id @default(cuid())
+  title                   String
+  description             String?
+  farm                    Farm?                 @relation(fields: [farmId], references: [id])
+  farmId                  String?
+  
+  assignedTo              User?                 @relation("AssignedTasks", fields: [assignedToId], references: [id])
+  assignedToId            String?
+  workers                 WorkerTask[]
+  
+  category                String?  // crop_care, livestock_care, maintenance, inspection, etc.
+  priority                Int                   @default(1)  // 1=low, 5=critical
+  
+  dueDate                 DateTime?
+  completionDate          DateTime?
+  
+  status                  TaskStatus            @default(PENDING)
+  
+  attachments             Json?
+  location                String?
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  ON_HOLD
+}
+
+model Notification {
+  id                      String                @id @default(cuid())
+  user                    User?                 @relation(fields: [userId], references: [id])
+  userId                  String?
+  farm                    Farm?                 @relation(fields: [farmId], references: [id])
+  farmId                  String?
+  
+  type                    String  // alert, reminder, recommendation, update, etc.
+  title                   String
+  message                 String
+  payload                 Json?
+  read                    Boolean               @default(false)
+  readAt                  DateTime?
+  
+  priority                Int                   @default(1)
+  
+  createdAt               DateTime              @default(now())
+}
+
+// ============ RECOMMENDATIONS ============
+
+model Recommendation {
+  id                      String                @id @default(cuid())
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  
+  type                    String  // crop, livestock, irrigation, pest, disease, fertilizer, etc.
+  title                   String
+  description             String?
+  rule                    String  // the recommendation logic
+  priority                Int                   @default(1)
+  
+  targetEntity            String?  // field_id, batch_id, etc.
+  
+  payload                 Json?  // additional data
+  
+  status                  String?  // active, implemented, dismissed
+  implementationDate      DateTime?
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+// ============ TRACEABILITY & COMPLIANCE ============
+
+model HarvestBatch {
+  id                      String                @id @default(cuid())
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  
+  batchCode               String                @unique  // auto-generated QR code identifier
+  cropName                String?
+  variety                 String?
+  harvestDate             DateTime
+  quantityKg              Float?
+  qualityGrade            String?
+  
+  harvestRecords          HarvestRecord[]
+  
+  batchMovementLogs       BatchMovementLog[]
+  complianceReports       ComplianceReport[]
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+model BatchMovementLog {
+  id                      String                @id @default(cuid())
+  batch                   HarvestBatch          @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  batchId                 String
+  
+  movementDate            DateTime
+  fromLocation            String
+  toLocation              String
+  storageCondition        String?
+  temperature             Float?
+  humidity                Float?
+  transportMethod         String?
+  transporter             String?
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model ComplianceReport {
+  id                      String                @id @default(cuid())
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  batch                   HarvestBatch?         @relation(fields: [batchId], references: [id])
+  batchId                 String?
+  
+  certificationType       String?  // organic, globalgap, fssc22000, etc.
+  auditDate               DateTime
+  auditBody               String?
+  
+  soilTestResults         Json?
+  chemicalUsageRecords    Json?
+  residueTestResults      Json?
+  
+  status                  String?  // compliant, non_compliant, pending_review
+  notes                   String?
+  
+  reportUrl               String?
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+model AgricultureCertification {
+  id                      String                @id @default(cuid())
+  user                    User                  @relation("UserCertifications", fields: [userId], references: [id], onDelete: Cascade)
+  userId                  String
+  
+  certificationType       String?  // organic, pesticide_applicator, veterinary, etc.
+  certificateNumber       String?
+  issuingBody             String?
+  issueDate               DateTime
+  expiryDate              DateTime?
+  documentUrl             String?
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+// ============ PRECISION AGRICULTURE & GIS ============
+
+model GISLayer {
+  id                      String                @id @default(cuid())
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  
+  name                    String
+  type                    String?  // elevation, drainage, yield_history, soil_type, satellite_image, etc.
+  layerData               Json?  // GeoJSON or tile data
+  lastUpdated             DateTime              @default(now())
+  sourceUrl               String?
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+model DroneFleet {
+  id                      String                @id @default(cuid())
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  
+  droneName               String
+  droneType               String?  // quadcopter, hexacopter, fixed_wing, etc.
+  serialNumber            String?
+  manufacturer            String?
+  model                   String?
+  
+  purchaseDate            DateTime?
+  maxFlightTime           Int?  // minutes
+  maxRange                Int?  // meters
+  cameraResolution        String?
+  
+  status                  String?  // active, maintenance, grounded
+  
+  flightLogs              DroneLog[]
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+model DroneLog {
+  id                      String                @id @default(cuid())
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  fleet                   DroneFleet            @relation(fields: [fleetId], references: [id])
+  fleetId                 String
+  
+  flightDate              DateTime
+  fieldOrLocation         String?
+  latitude                Float?
+  longitude               Float?
+  
+  flightDuration          Int?  // seconds
+  altitudeM               Float?
+  coverage                String?  // percentage
+  
+  imageCount              Int?
+  imageStorageUrl         String?
+  
+  purpose                 String?  // weed_detection, plant_health, stand_counting, pest_monitoring
+  analysisResults         Json?  // analysis output
+  
+  notes                   String?
+  
+  createdAt               DateTime              @default(now())
+}
+
+model TelemetryData {
+  id                      String                @id @default(cuid())
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String
+  
+  deviceType              String?  // tractor_gps, soil_sensor, weather_station, etc.
+  deviceId                String?
+  location                String?
+  latitude                Float?
+  longitude               Float?
+  
+  dataType                String  // position, soil_moisture, water_flow, etc.
+  dataValue               Float?
+  unit                    String?
+  
+  timestamp               DateTime
+  
+  createdAt               DateTime              @default(now())
+}
+
+// ============ ANALYTICS & METRICS ============
+
+model FarmMetrics {
+  id                      String                @id @default(cuid())
+  farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farmId                  String                @unique
+  
+  totalCropArea           Float?
+  totalLivestockUnits     Int?
+  totalWorkers            Int?
+  
+  annualRevenue           Float?
+  annualExpense           Float?
+  netProfit               Float?
+  profitMargin            Float?
+  
+  cropYieldPerHa          Float?
+  livestockProductionPerUnit Float?
+  laborCostPerHa          Float?
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+model AnimalProductionMetrics {
+  id                      String                @id @default(cuid())
+  batch                   LivestockBatch        @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  batchId                 String
+  
+  recordDate              DateTime
+  totalMilkProduced       Float?  // liters
+  totalEggsProduced       Int?  // units
+  averageWeightGain       Float?  // kg
+  feedConversionRatio     Float?
+  mortalityRate           Float?  // percentage
+  reproductionRate        Float?  // percentage
+  diseaseIncidence        Float?  // percentage
+  
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+}
+
+// ============ WEATHER & ENVIRONMENTAL DATA ============
+
+model WeatherLog {
+  id                      String                @id @default(cuid())
+  farm                    Farm?                 @relation(fields: [farmId], references: [id])
+  farmId                  String?
+  
+  logDate                 DateTime
+  temperature             Float?
+  minTemperature          Float?
+  maxTemperature          Float?
+  humidity                Float?
+  rainfall                Float?
+  windSpeed               Float?
+  solarRadiation          Float?
+  pressure                Float?
+  uv_Index                Float?
+  
+  droughtRiskLevel        String?  // low, medium, high
+  floodRiskLevel          String?
+  
+  source                  String?  // weather_api, manual, weather_station
+  
+  createdAt               DateTime              @default(now())
+}
+
+// ============ AUDIT & LOGS ============
+
+model AuditLog {
+  id                      String                @id @default(cuid())
+  user                    User?                 @relation(fields: [userId], references: [id])
+  userId                  String?
+  
+  action                  String
+  entityType              String?
+  entityId                String?
+  changesBefore           Json?
+  changesAfter            Json?
+  
+  ipAddress               String?
+  userAgent               String?
+  
+  meta                    Json?
+  
+  createdAt               DateTime              @default(now())
+
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
+}

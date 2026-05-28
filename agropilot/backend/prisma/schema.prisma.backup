@@ -1,0 +1,319 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String        @id @default(cuid())
+  email            String        @unique
+  name             String?
+  password         String
+  role             Role          @default(FARM_OWNER)
+  farms            Farm[]        @relation("OwnerFarms")
+  managedSections  FarmSection[] @relation("SectionManagers")
+  assignedTasks    Task[]        @relation("AssignedTasks")
+  notifications    Notification[]
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  sessions         Session[]
+  auditLogs        AuditLog[]
+}
+
+enum Role {
+  SUPER_ADMIN
+  FARM_OWNER
+  FARM_MANAGER
+  WORKER
+  AGRONOMIST
+  BUYER
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  token     String
+  expiresAt DateTime
+}
+
+model Farm {
+  id             String          @id @default(cuid())
+  name           String
+  owner          User?           @relation("OwnerFarms", fields: [ownerId], references: [id])
+  ownerId        String?
+  sections       FarmSection[]
+  inventories    Inventory[]
+  expenses       Expense[]
+  revenues       Revenue[]
+  tasks          Task[]
+  notifications  Notification[]
+  recommendations Recommendation[]
+  weatherLogs    WeatherLog[]
+  location       Json?
+  sizeInHa       Float?
+  createdAt      DateTime        @default(now())
+}
+
+model FarmSection {
+  id               String           @id @default(cuid())
+  name             String
+  farm             Farm             @relation(fields: [farmId], references: [id])
+  farmId           String
+  size             Float?
+  gps              Json?
+  capacity         Int?
+  managerId        String?
+  manager          User?            @relation("SectionManagers", fields: [managerId], references: [id])
+  cropCycles       CropCycle[]
+  livestockBatches LivestockBatch[]
+}
+
+model AnimalCategory {
+  id         String        @id @default(cuid())
+  name       String        @unique
+  description String?
+  regionData Json?
+  localNames Json?
+  breeds     AnimalBreed[]
+  createdAt  DateTime      @default(now())
+}
+
+model AnimalBreed {
+  id                  String             @id @default(cuid())
+  category            AnimalCategory     @relation(fields: [categoryId], references: [id])
+  categoryId          String
+  name                String
+  classification      String?
+  maturityDays        Int?
+  averageWeight       Float?
+  feedConversionRatio Float?
+  vaccinationSchedule Json?
+  recommendedTemperature String?
+  averageProductionRate String?
+  mortalityRiskProfile String?
+  description         String?
+  imageUrl            String?
+  purpose             String?
+  climateSuitability  String?
+  diseaseSusceptibility String?
+  growthPeriod        String?
+  regionData          Json?
+  localNames          Json?
+  healthGuides        BreedHealthGuide[]
+  vaccinations        Vaccination[]
+  batches             LivestockBatch[]
+  createdAt           DateTime           @default(now())
+
+  @@unique([categoryId, name])
+}
+
+model BreedHealthGuide {
+  id      String      @id @default(cuid())
+  breed   AnimalBreed @relation(fields: [breedId], references: [id])
+  breedId String
+  title   String
+  content String
+  createdAt DateTime @default(now())
+}
+
+model Vaccination {
+  id                 String      @id @default(cuid())
+  breed              AnimalBreed @relation(fields: [breedId], references: [id])
+  breedId            String
+  disease            String
+  recommendedAgeDays Int?
+  notes              String?
+  createdAt          DateTime @default(now())
+}
+
+model CropCategory {
+  id         String        @id @default(cuid())
+  name       String        @unique
+  description String?
+  regionData Json?
+  localNames Json?
+  varieties  CropVariety[]
+  createdAt  DateTime      @default(now())
+}
+
+model CropVariety {
+  id                    String             @id @default(cuid())
+  category              CropCategory       @relation(fields: [categoryId], references: [id])
+  categoryId            String
+  name                  String
+  maturityDays          Int?
+  yieldPotential        String?
+  droughtTolerance      String?
+  diseaseResistance     String?
+  suitableAltitude      String?
+  rainfallRequirements  String?
+  seedRatePerAcre       String?
+  fertilizerRecommendations Json?
+  expectedHarvest       String?
+  marketDemandScore     Int?
+  soilCompatibility     String?
+  description           String?
+  imageUrl              String?
+  localNames            Json?
+  growthStages          CropGrowthStage[]
+  fertilizerSchedules   FertilizerSchedule[]
+  cropCycles            CropCycle[]
+  createdAt             DateTime           @default(now())
+
+  @@unique([categoryId, name])
+}
+
+model CropGrowthStage {
+  id           String      @id @default(cuid())
+  variety      CropVariety @relation(fields: [varietyId], references: [id])
+  varietyId    String
+  stageName    String
+  startDay     Int
+  endDay       Int
+  description  String?
+  progressPercent Float?
+  createdAt    DateTime @default(now())
+}
+
+model FertilizerSchedule {
+  id              String      @id @default(cuid())
+  variety         CropVariety @relation(fields: [varietyId], references: [id])
+  varietyId       String
+  stageName       String
+  fertilizerType  String
+  recommendedRate String
+  notes           String?
+  createdAt       DateTime @default(now())
+}
+
+model CropCycle {
+  id                 String      @id @default(cuid())
+  name               String
+  section            FarmSection @relation(fields: [sectionId], references: [id])
+  sectionId          String
+  variety            String?
+  cropVariety        CropVariety? @relation(fields: [cropVarietyId], references: [id])
+  cropVarietyId      String?
+  plantingDate       DateTime
+  expectedMaturityDays Int
+  fertilizerSchedule Json?
+  irrigationLogs     Json
+  pestRecords        Json
+  harvestRecords     Json
+  createdAt          DateTime    @default(now())
+}
+
+model LivestockBatch {
+  id                  String       @id @default(cuid())
+  name                String
+  species             String
+  breed               String?
+  animalBreed         AnimalBreed? @relation(fields: [animalBreedId], references: [id])
+  animalBreedId       String?
+  batchSize           Int
+  section             FarmSection  @relation(fields: [sectionId], references: [id])
+  sectionId           String
+  birthDate           DateTime?
+  vaccinationSchedule Json?
+  mortalityLogs       Json
+  weightLogs          Json
+  productionRecords   Json
+  createdAt           DateTime @default(now())
+}
+
+model Inventory {
+  id           String  @id @default(cuid())
+  name         String
+  category     String
+  quantity     Float
+  unit         String
+  minThreshold Int?
+  unitPrice    Float?
+  supplier     String?
+  usageLogs    Json
+  farm         Farm?   @relation(fields: [farmId], references: [id])
+  farmId       String?
+}
+
+model Expense {
+  id         String  @id @default(cuid())
+  farm       Farm    @relation(fields: [farmId], references: [id])
+  farmId     String
+  category   String
+  amount     Float
+  notes      String?
+  occurredAt DateTime @default(now())
+}
+
+model Revenue {
+  id         String  @id @default(cuid())
+  farm       Farm    @relation(fields: [farmId], references: [id])
+  farmId     String
+  source     String
+  amount     Float
+  occurredAt DateTime @default(now())
+}
+
+model Task {
+  id           String   @id @default(cuid())
+  title        String
+  description  String?
+  farm         Farm?    @relation(fields: [farmId], references: [id])
+  farmId       String?
+  assignedTo   User?    @relation("AssignedTasks", fields: [assignedToId], references: [id])
+  assignedToId String?
+  dueDate      DateTime?
+  status       TaskStatus @default(PENDING)
+  attachments  Json
+  createdAt    DateTime @default(now())
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  user      User?    @relation(fields: [userId], references: [id])
+  userId    String?
+  farm      Farm?    @relation(fields: [farmId], references: [id])
+  farmId    String?
+  type      String
+  payload   Json
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Recommendation {
+  id        String @id @default(cuid())
+  farm      Farm   @relation(fields: [farmId], references: [id])
+  farmId    String
+  rule      String
+  priority  Int    @default(1)
+  payload   Json
+  createdAt DateTime @default(now())
+}
+
+model WeatherLog {
+  id        String @id @default(cuid())
+  farm      Farm?  @relation(fields: [farmId], references: [id])
+  farmId    String?
+  data      Json
+  source    String?
+  loggedAt  DateTime @default(now())
+}
+
+model AuditLog {
+  id        String @id @default(cuid())
+  user      User?  @relation(fields: [userId], references: [id])
+  userId    String?
+  action    String
+  meta      Json?
+  createdAt DateTime @default(now())
+}
