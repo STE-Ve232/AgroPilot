@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
 import { z, ZodError, ZodIssue } from 'zod';
 import { prisma } from '../lib/prisma.js';
+import { auth } from '../lib/firebase.js';
 
 export interface UserPayload {
   userId: string;
@@ -13,17 +13,22 @@ export interface AuthRequest extends Request {
   user?: UserPayload;
 }
 
-export const authMiddleware = (req: AuthRequest, res: Response, next: NextFunction) => {
-  const JWT_SECRET = process.env.JWT_SECRET;
-  if (!JWT_SECRET) return res.status(500).json({ error: 'Server configuration error: JWT_SECRET not set' });
-  
-  const auth = req.headers.authorization;
-  if (!auth || !auth.startsWith('Bearer ')) return res.status(401).json({ error: 'Authentication required' });
-  
-  const token = auth.split(' ')[1];
+export const authMiddleware = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+
+  const token = authHeader.split(' ')[1];
   try {
-    const payload = jwt.verify(token, JWT_SECRET) as UserPayload;
-    req.user = payload;
+    const decodedToken = await auth.verifyIdToken(token);
+    const user = await prisma.user.findUnique({ where: { id: decodedToken.uid } });
+
+    if (!user) {
+      return res.status(401).json({ error: 'User not found' });
+    }
+
+    req.user = { userId: user.id, role: user.role };
     next();
   } catch (err) {
     return res.status(401).json({ error: 'Invalid token' });

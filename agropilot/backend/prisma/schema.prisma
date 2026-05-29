@@ -13,7 +13,6 @@ model User {
   id                    String              @id @default(cuid())
   email                 String              @unique
   name                  String?
-  password              String
   role                  Role                @default(FARM_OWNER)
   phoneNumber           String?
   profilePhotoUrl       String?
@@ -24,7 +23,6 @@ model User {
   notifications         Notification[]
   createdAt             DateTime            @default(now())
   updatedAt             DateTime            @updatedAt
-  sessions              Session[]
   auditLogs             AuditLog[]
   agricultureCertifications AgricultureCertification[] @relation("UserCertifications")
 }
@@ -39,15 +37,6 @@ enum Role {
   BUYER
   VETERINARIAN
   SUPPLIER
-}
-
-model Session {
-  id        String    @id @default(cuid())
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId    String
-  token     String    @unique
-  expiresAt DateTime
-  createdAt DateTime  @default(now())
 }
 
 // ============ FARM STRUCTURE & MANAGEMENT ============
@@ -89,7 +78,10 @@ model Farm {
   gisLayers               GISLayer[]
   farmMetrics             FarmMetrics?
   complianceReports       ComplianceReport[]
-  
+  livestockBatches        LivestockBatch[]
+  droneLogs               DroneLog[]
+  telemetryData           TelemetryData[]
+
   createdAt               DateTime              @default(now())
   updatedAt               DateTime              @updatedAt
 }
@@ -454,7 +446,8 @@ model LivestockBatch {
   animals                 Animal[]
   animalHealthRecords     AnimalHealthRecord[]
   productionRecords       AnimalProductionRecord[]
-  
+  animalProductionMetrics AnimalProductionMetrics[]
+
   createdAt               DateTime              @default(now())
   updatedAt               DateTime              @updatedAt
 }
@@ -754,7 +747,7 @@ model CEACrop {
   expectedHarvestDate     DateTime?
   actualHarvestDate       DateTime?
   quantityPlanted         Int?
-  quantity Harvested      Int?
+  quantityHarvested       Int?
   status                  String?  // growing, harvesting, completed
   notes                   String?
   
@@ -996,7 +989,7 @@ model TreeGrowthLog {
   treesAlive              Int?
   treesDeceased           Int?
   healthStatus            String?
-  pest DiseaseObserved    String?
+  pestDiseaseObserved     String?
   notes                   String?
   
   createdAt               DateTime              @default(now())
@@ -1022,7 +1015,7 @@ model TimberProjectionLog {
 model Worker {
   id                      String                @id @default(cuid())
   user                    User?                 @relation("UserWorker", fields: [userId], references: [id])
-  userId                  String?
+  userId                  String?               @unique
   farm                    Farm                  @relation(fields: [farmId], references: [id], onDelete: Cascade)
   farmId                  String
   
