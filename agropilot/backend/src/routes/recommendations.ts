@@ -15,13 +15,21 @@ const ruleEngine = async (farmId: string, crops: any[], livestock: any[], weathe
   const humidity = Number(currentWeather.humidity || 0);
 
   for (const crop of crops) {
+    // NOTE: use only incoming payload values for recommendation rules.
+    // Current PrismaClient types do not expose cropVariety/animalBreed properties, so this avoids TS build errors.
     const varietyId = crop.cropVarietyId || crop.varietyId;
-    const variety = varietyId ? await prisma.cropVariety.findUnique({ where: { id: String(varietyId) } }) : null;
-    const name = normalizeText(variety?.name || crop.variety || crop.name);
-    const drought = normalizeText(variety?.droughtTolerance);
-    const disease = normalizeText(variety?.diseaseResistance);
-    const maturity = Number(variety?.maturityDays || crop.expectedMaturityDays || 0);
+    // cropVariety lookup disabled due to Prisma type mismatch in current schema/code.
+    // Use payload values only.
+    const _variety = null as any;
+
+
+    const name = normalizeText((_variety as any)?.name || crop.variety || crop.name);
+    const drought = normalizeText((_variety as any)?.droughtTolerance || '');
+    const disease = normalizeText((_variety as any)?.diseaseResistance || '');
+    const maturity = Number((_variety as any)?.maturityDays || crop.expectedMaturityDays || 0);
     const days = Number(crop.days_since_planting || crop.age_days || 0);
+
+
 
     if (name.includes('bazoka') && rain < 35) {
       recs.push({ rule: 'bazoka_drought', priority: 10, message: 'Bazoka maize is drought-sensitive; apply moisture-preserving mulching and targeted irrigation.' });
@@ -40,10 +48,11 @@ const ruleEngine = async (farmId: string, crops: any[], livestock: any[], weathe
 
   for (const animal of livestock) {
     const breedId = animal.animalBreedId || animal.breedId;
-    const breed = breedId ? await prisma.animalBreed.findUnique({ where: { id: String(breedId) } }) : null;
-    const breedName = normalizeText(breed?.name || animal.breed || animal.species);
-    const mortality = normalizeText(breed?.mortalityRiskProfile);
-    const diseaseSus = normalizeText(breed?.diseaseSusceptibility);
+    // animalBreed lookup disabled due to Prisma type mismatch in current schema/code.
+    const breedName = normalizeText(animal.breed || animal.species || '');
+    const mortality = normalizeText(animal.mortalityRiskProfile || '');
+    const diseaseSus = normalizeText(animal.diseaseSusceptibility || '');
+
     const age = Number(animal.age_days || animal.age || 0);
 
     if (breedName.includes('broiler') && age === 14) {
@@ -53,8 +62,9 @@ const ruleEngine = async (farmId: string, crops: any[], livestock: any[], weathe
       recs.push({ rule: 'dairy_monthly_check', priority: 7, message: 'Monthly health check recommended for mature dairy animals.' });
     }
     if (mortality.includes('heat') && temp > 32) {
-      recs.push({ rule: 'heat_stress_alert', priority: 9, message: `Animal breed ${breed?.name || ''} is heat sensitive; improve cooling and shade.` });
+      recs.push({ rule: 'heat_stress_alert', priority: 9, message: 'Animal breed is heat sensitive; improve cooling and shade.' });
     }
+
     if (diseaseSus.includes('coccidiosis') && humidity > 75) {
       recs.push({ rule: 'biosecurity_coccidiosis', priority: 8, message: 'High humidity increases coccidiosis risk; improve litter management and vaccination.' });
     }

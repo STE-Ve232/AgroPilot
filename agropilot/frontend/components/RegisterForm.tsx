@@ -13,6 +13,11 @@ export default function RegisterForm() {
   const [success, setSuccess] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
+  // Security note:
+  // - Account creation is restricted server-side to allow only SUPER_ADMIN to create users.
+  // - This UI still collects role, but the backend will enforce allowed roles and single FARM_OWNER rule.
+
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError('');
@@ -41,7 +46,9 @@ export default function RegisterForm() {
         <p className="text-slate-400 mt-3 text-sm">Precision tools for modern agriculture.</p>
       </div>
 
+      
       <form onSubmit={handleSubmit} className="space-y-4">
+
         <div>
           <label className="block text-xs uppercase tracking-widest text-emerald-600/80 mb-2 ml-1" htmlFor="register-name">Full Name</label>
           <input
@@ -50,7 +57,7 @@ export default function RegisterForm() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             type="text"
-            placeholder="John Doe"
+            placeholder="Farm Owner Name"
             required
           />
         </div>
