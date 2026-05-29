@@ -1,6 +1,7 @@
 import { Router } from 'express';
-import { prisma } from '../index';
-import { authMiddleware } from '../utils/authMiddleware';
+import { z } from 'zod';
+import { prisma } from '../lib/prisma.js';
+import { authMiddleware, validate } from '../utils/authMiddleware.js';
 
 const router = Router();
 router.use(authMiddleware);
@@ -80,7 +81,14 @@ const ruleEngine = async (farmId: string, crops: any[], livestock: any[], weathe
   return recs;
 };
 
-router.post('/generate', async (req, res) => {
+const generateRecSchema = z.object({
+  farmId: z.string(),
+  crops: z.array(z.any()).optional(),
+  livestock: z.array(z.any()).optional(),
+  weather: z.array(z.any()).optional(),
+});
+
+router.post('/generate', validate(generateRecSchema), async (req, res) => {
   const { farmId, crops = [], livestock = [], weather = [] } = req.body;
   const recommendations = await ruleEngine(farmId, crops, livestock, weather);
   const saved = await prisma.recommendation.createMany({ data: recommendations.map((rec) => ({ farmId, rule: rec.rule, priority: rec.priority, payload: { message: rec.message } })), skipDuplicates: true });

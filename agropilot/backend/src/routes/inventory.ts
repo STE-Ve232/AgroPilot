@@ -1,40 +1,71 @@
 import { Router } from 'express';
-import { prisma } from '../index';
-import { authMiddleware, requireRole } from '../utils/authMiddleware';
+import { z } from 'zod';
+import { prisma } from '../lib/prisma.js';
+import { authMiddleware, requireRole, validate, validateFarmAccess } from '../utils/authMiddleware.js';
 
 const router = Router();
 router.use(authMiddleware);
 
-router.post('/', requireRole(['FARM_OWNER','FARM_MANAGER','SUPER_ADMIN']), async (req, res) => {
+const createInventorySchema = z.object({
+  name: z.string().min(1),
+  category: z.string(),
+  quantity: z.coerce.number().default(0),
+  unit: z.string(),
+  minThreshold: z.coerce.number().nullable().optional(),
+  unitPrice: z.coerce.number().nullable().optional(),
+  supplier: z.string().optional(),
+  farmId: z.string(),
+});
+
+router.post('/', requireRole(['FARM_OWNER','FARM_MANAGER','SUPER_ADMIN']), validate(createInventorySchema), validateFarmAccess, async (req, res) => {
   const { name, category, quantity, unit, minThreshold, unitPrice, supplier, farmId } = req.body;
-  const item = await prisma.inventory.create({ data: { name, category, quantity: Number(quantity || 0), unit, minThreshold: minThreshold ? Number(minThreshold) : null, unitPrice: unitPrice ? Number(unitPrice) : null, supplier, farmId } });
+  const qty = Number(quantity || 0);
+  
+  // Fix: usageLogs is a required JSON field. We initialize it with an opening stock entry.
+  const item = await prisma.inventory.create({ 
+    data: { 
+      name, category, quantity: qty, unit, 
+      minThreshold: minThreshold ? Number(minThreshold) : null, 
+      unitPrice: unitPrice ? Number(unitPrice) : null, 
+      supplier, farmId,
+      usageLogs: qty > 0 ? [{ quantityUsed: qty, usagePurpose: 'Opening Stock', at: new Date().toISOString() }] : []
+    } 
+  });
   res.json(item);
 });
 
-router.get('/farm/:farmId', async (req, res) => {
+router.get('/farm/:farmId', validateFarmAccess, async (req, res) => {
   const { farmId } = req.params;
   const items = await prisma.inventory.findMany({ where: { farmId } });
   res.json(items);
 });
 
-router.post('/:id/adjust', requireRole(['FARM_OWNER','FARM_MANAGER']), async (req, res) => {
+const adjustSchema = z.object({
+  delta: z.number(),
+  note: z.string().optional(),
+  userId: z.string(),
+});
+
+router.post('/:id/adjust', requireRole(['FARM_OWNER','FARM_MANAGER']), validate(adjustSchema), async (req, res) => {
   const { id } = req.params;
   const { delta, note, userId } = req.body;
   const item = await prisma.inventory.findUnique({ where: { id } });
   if (!item) return res.status(404).json({ error: 'Not found' });
 
-  // Use atomic increment to prevent race conditions and merge redundant updates
+  // Since usageLogs is JSON, we must fetch, append, and update.
+  const currentLogs = Array.isArray(item.usageLogs) ? item.usageLogs : [];
+  const newLog = {
+    quantityUsed: Number(delta || 0),
+    usagePurpose: note || 'Manual Adjustment',
+    usedBy: userId,
+    at: new Date().toISOString()
+  };
+
   const updatedItem = await prisma.inventory.update({
     where: { id },
     data: {
       quantity: { increment: Number(delta || 0) },
-      usageLogs: {
-        create: {
-          quantityUsed: Number(delta || 0),
-          usagePurpose: note,
-          usedBy: userId,
-        },
-      },
+      usageLogs: [...currentLogs, newLog]
     },
   });
 
